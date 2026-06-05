@@ -1,0 +1,55 @@
+# =============================================================================
+# Server Hardening Variables
+# Project: Azure Infrastructure Operations Lab
+# Description: Default variables for the server-hardening role
+# =============================================================================
+
+---
+# SSH configuration
+ssh_port: 22
+allowed_ssh_users:
+  - azureadmin
+
+# Firewall configuration
+allowed_ports:
+  - { port: 22,  proto: tcp, description: "SSH" }
+  - { port: 80,  proto: tcp, description: "HTTP" }
+  - { port: 443, proto: tcp, description: "HTTPS" }
+
+# Fail2ban configuration
+fail2ban_bantime: 3600
+fail2ban_findtime: 600
+fail2ban_maxretry: 3
+
+# NTP servers
+ntp_servers:
+  - 0.pool.ntp.org
+  - 1.pool.ntp.org
+  - 2.pool.ntp.org
+
+# Services to disable
+unnecessary_services:
+  - telnet
+  - rsh
+  - rlogin
+  - vsftpd
+  - avahi-daemon
+
+# Password policy
+password_min_length: 12
+password_max_age: 90
+password_min_age: 1
+password_warn_age: 7
+
+# Audit configuration
+audit_log_size: 50
+audit_num_logs: 10
+
+# System hardening
+kernel_parameters:
+  - { name: 'net.ipv4.ip_forward',                   value: '0' }
+  - { name: 'net.ipv4.conf.all.send_redirects',      value: '0' }
+  - { name: 'net.ipv4.conf.all.accept_redirects',    value: '0' }
+  - { name: 'net.ipv4.conf.all.accept_source_route', value: '0' }
+  - { name: 'net.ipv4.tcp_syncookies',               value: '1' }
+  - { name: 'kernel.randomize_va_space',             value: '2' }

@@ -1,0 +1,182 @@
+# =============================================================================
+# Server Hardening Tasks
+# Project: Azure Infrastructure Operations Lab
+# Description: Security hardening tasks for Linux servers including
+#              package updates, SSH hardening, firewall, and audit logging
+# =============================================================================
+
+---
+# ---- System updates ----
+- name: Update all system packages
+  apt:
+    upgrade: dist
+    update_cache: true
+  when: ansible_os_family == "Debian"
+
+- name: Install security packages
+  apt:
+    name:
+      - ufw
+      - fail2ban
+      - auditd
+      - unattended-upgrades
+      - apt-listchanges
+    state: present
+  when: ansible_os_family == "Debian"
+
+# ---- SSH hardening ----
+- name: Configure SSH hardening
+  lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+    state: present
+    backup: true
+  loop:
+    - { regexp: '^#?PermitRootLogin',      line: 'PermitRootLogin no' }
+    - { regexp: '^#?PasswordAuthentication', line: 'PasswordAuthentication no' }
+    - { regexp: '^#?X11Forwarding',        line: 'X11Forwarding no' }
+    - { regexp: '^#?MaxAuthTries',         line: 'MaxAuthTries 3' }
+    - { regexp: '^#?ClientAliveInterval',  line: 'ClientAliveInterval 300' }
+    - { regexp: '^#?ClientAliveCountMax',  line: 'ClientAliveCountMax 2' }
+    - { regexp: '^#?Protocol',             line: 'Protocol 2' }
+  notify: Restart SSH
+
+- name: Set allowed SSH users
+  lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?AllowUsers'
+    line: "AllowUsers {{ allowed_ssh_users | join(' ') }}"
+    state: present
+  notify: Restart SSH
+
+# ---- Firewall configuration ----
+- name: Set UFW default policies
+  ufw:
+    direction: "{{ item.direction }}"
+    policy: "{{ item.policy }}"
+  loop:
+    - { direction: incoming, policy: deny }
+    - { direction: outgoing, policy: allow }
+
+- name: Allow SSH through firewall
+  ufw:
+    rule: allow
+    port: "{{ ssh_port | string }}"
+    proto: tcp
+
+- name: Enable UFW firewall
+  ufw:
+    state: enabled
+
+# ---- Fail2ban configuration ----
+- name: Configure fail2ban for SSH
+  copy:
+    dest: /etc/fail2ban/jail.local
+    content: |
+      [DEFAULT]
+      bantime  = 3600
+      findtime = 600
+      maxretry = 3
+
+      [sshd]
+      enabled  = true
+      port     = {{ ssh_port }}
+      logpath  = %(sshd_log)s
+      backend  = %(sshd_backend)s
+    mode: '0644'
+  notify: Restart fail2ban
+
+# ---- Audit logging ----
+- name: Configure auditd rules
+  copy:
+    dest: /etc/audit/rules.d/hardening.rules
+    content: |
+      # Log all authentication events
+      -w /etc/passwd -p wa -k identity
+      -w /etc/group -p wa -k identity
+      -w /etc/shadow -p wa -k identity
+
+      # Log sudo usage
+      -w /etc/sudoers -p wa -k sudo_changes
+      -w /var/log/sudo.log -p wa -k sudo_log
+
+      # Log SSH configuration changes
+      -w /etc/ssh/sshd_config -p wa -k sshd_config
+
+      # Log system calls
+      -a always,exit -F arch=b64 -S execve -k exec_commands
+    mode: '0640'
+  notify: Restart auditd
+
+# ---- System hardening ----
+- name: Set secure kernel parameters
+  sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: true
+  loop:
+    - { name: 'net.ipv4.ip_forward',                  value: '0' }
+    - { name: 'net.ipv4.conf.all.send_redirects',     value: '0' }
+    - { name: 'net.ipv4.conf.all.accept_redirects',   value: '0' }
+    - { name: 'net.ipv4.conf.all.accept_source_route', value: '0' }
+    - { name: 'net.ipv4.tcp_syncookies',              value: '1' }
+    - { name: 'kernel.randomize_va_space',            value: '2' }
+
+- name: Set password complexity requirements
+  lineinfile:
+    path: /etc/pam.d/common-password
+    regexp: 'pam_pwquality.so'
+    line: 'password requisite pam_pwquality.so retry=3 minlen=12 dcredit=-1 ucredit=-1 ocredit=-1 lcredit=-1'
+    state: present
+
+- name: Set account lockout policy
+  lineinfile:
+    path: /etc/pam.d/common-auth
+    regexp: 'pam_faillock.so'
+    line: 'auth required pam_faillock.so preauth silent deny=5 unlock_time=900'
+    insertafter: 'pam_unix.so'
+    state: present
+
+# ---- NTP configuration ----
+- name: Install NTP
+  apt:
+    name: ntp
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: Configure NTP servers
+  template:
+    src: ntp.conf.j2
+    dest: /etc/ntp.conf
+    mode: '0644'
+  notify: Restart NTP
+
+# ---- Disable unnecessary services ----
+- name: Disable unnecessary services
+  service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ unnecessary_services }}"
+  ignore_errors: true
+
+# ---- Final verification ----
+- name: Verify UFW status
+  command: ufw status verbose
+  register: ufw_status
+  changed_when: false
+
+- name: Display UFW status
+  debug:
+    var: ufw_status.stdout_lines
+
+- name: Verify fail2ban status
+  command: fail2ban-client status
+  register: fail2ban_status
+  changed_when: false
+
+- name: Display fail2ban status
+  debug:
+    var: fail2ban_status.stdout_lines

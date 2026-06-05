@@ -1,0 +1,36 @@
+# =============================================================================
+# Server Hardening Handlers
+# Project: Azure Infrastructure Operations Lab
+# Description: Handlers triggered by task notifications to restart
+#              services after configuration changes
+# =============================================================================
+
+---
+- name: Restart SSH
+  service:
+    name: ssh
+    state: restarted
+
+- name: Restart fail2ban
+  service:
+    name: fail2ban
+    state: restarted
+
+- name: Restart auditd
+  service:
+    name: auditd
+    state: restarted
+
+- name: Restart NTP
+  service:
+    name: ntp
+    state: restarted
+
+- name: Reload nginx
+  service:
+    name: nginx
+    state: reloaded
+
+- name: Reload firewall
+  ufw:
+    state: reloaded

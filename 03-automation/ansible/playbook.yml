@@ -1,0 +1,81 @@
+# =============================================================================
+# Server Hardening Playbook
+# Project: Azure Infrastructure Operations Lab
+# Description: Applies security hardening and configuration management
+#              across all Linux servers using the server-hardening role
+# =============================================================================
+
+---
+- name: Apply server hardening to all Linux hosts
+  hosts: linux
+  become: true
+  become_method: sudo
+
+  vars:
+    # Override role defaults here if needed
+    ssh_port: 22
+    allowed_ssh_users:
+      - azureadmin
+    ntp_servers:
+      - 0.pool.ntp.org
+      - 1.pool.ntp.org
+
+  pre_tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: true
+        cache_valid_time: 3600
+      when: ansible_os_family == "Debian"
+
+    - name: Print hardening start message
+      debug:
+        msg: "Starting server hardening on {{ inventory_hostname }}"
+
+  roles:
+    - server-hardening
+
+  post_tasks:
+    - name: Verify SSH service is running
+      service:
+        name: ssh
+        state: started
+        enabled: true
+
+    - name: Print hardening complete message
+      debug:
+        msg: "Server hardening complete on {{ inventory_hostname }}"
+
+- name: Apply web server specific configuration
+  hosts: webservers
+  become: true
+
+  tasks:
+    - name: Install nginx
+      apt:
+        name: nginx
+        state: present
+        update_cache: true
+
+    - name: Ensure nginx is running
+      service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Deploy nginx security headers config
+      copy:
+        dest: /etc/nginx/conf.d/security-headers.conf
+        content: |
+          add_header X-Frame-Options "SAMEORIGIN";
+          add_header X-Content-Type-Options "nosniff";
+          add_header X-XSS-Protection "1; mode=block";
+          add_header Referrer-Policy "strict-origin-when-cross-origin";
+          add_header Permissions-Policy "geolocation=(),midi=(),sync-xhr=(),microphone=()";
+        mode: '0644'
+      notify: Reload nginx
+
+  handlers:
+    - name: Reload nginx
+      service:
+        name: nginx
+        state: reloaded

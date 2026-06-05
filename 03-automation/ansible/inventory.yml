@@ -1,0 +1,41 @@
+# =============================================================================
+# Ansible Inventory
+# Project: Azure Infrastructure Operations Lab
+# Description: Defines target hosts for Ansible playbook execution
+# =============================================================================
+
+all:
+  children:
+
+    # Web servers group
+    webservers:
+      hosts:
+        web01:
+          ansible_host: 10.0.1.10
+          ansible_user: azureadmin
+          ansible_ssh_private_key_file: ~/.ssh/id_rsa
+        web02:
+          ansible_host: 10.0.1.11
+          ansible_user: azureadmin
+          ansible_ssh_private_key_file: ~/.ssh/id_rsa
+
+    # Database servers group
+    dbservers:
+      hosts:
+        db01:
+          ansible_host: 10.0.1.20
+          ansible_user: azureadmin
+          ansible_ssh_private_key_file: ~/.ssh/id_rsa
+
+    # All Linux servers
+    linux:
+      children:
+        webservers:
+        dbservers:
+
+  # Global variables applied to all hosts
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+    ansible_ssh_common_args: "-o StrictHostKeyChecking=no"
+    environment: dev
+    project: azure-infra-ops-lab
